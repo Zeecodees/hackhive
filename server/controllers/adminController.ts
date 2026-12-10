@@ -5,8 +5,14 @@ import { User } from '../models/User.js';
 import { Hackathon } from '../models/Hackathon.js';
 import { Announcement } from '../models/Announcement.js';
 import { HackathonRegistration } from '../models/HackathonRegistration.js';
+import {
+  hashPassword,
+  isHashedPassword,
+  signAdminToken,
+  verifyPassword,
+} from '../utils/crypto.js';
 
-// Dedicated Admin Login (Strictly for administrators; validates credentials securely on backend)
+// Dedicated Admin Login (environment-configured credentials or DB admin accounts)
 export const adminLogin = async (req: Request, res: Response) => {
   try {
     const { username, email, password } = req.body;
@@ -16,66 +22,75 @@ export const adminLogin = async (req: Request, res: Response) => {
       return res.status(400).json({ success: false, message: 'Please enter both email and password' });
     }
 
-    // 1. Validate against built-in admin credentials
-    const isBuiltInAdmin =
-      identifier === 'admin@hackhive.com' ||
-      identifier === 'admin@hackhive.edu' ||
-      identifier === 'admin';
+    // 1. Validate against environment-configured administrator credentials if configured
+    const envAdminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+    const envAdminPasswordHash = (process.env.ADMIN_PASSWORD_HASH || '').trim();
+    const envAdminPassword = process.env.ADMIN_PASSWORD || '';
+    const envConfigured = Boolean(envAdminEmail && (envAdminPasswordHash || envAdminPassword));
 
-    if (isBuiltInAdmin) {
-      if (password === 'admin123') {
+    if (envConfigured && identifier === envAdminEmail) {
+      const validEnvPassword = envAdminPasswordHash
+        ? verifyPassword(password, envAdminPasswordHash)
+        : verifyPassword(password, envAdminPassword);
+
+      if (validEnvPassword) {
+        const adminProfile = {
+          username: 'admin',
+          name: process.env.ADMIN_NAME?.trim() || 'HackHive System Admin',
+          email: envAdminEmail,
+          role: 'admin' as const,
+        };
+        const adminToken = signAdminToken(adminProfile);
         return res.json({
           success: true,
           message: 'Admin authentication successful',
-          adminToken: 'admin_session_token_hackhive_2026',
-          admin: {
-            username: 'admin',
-            name: 'HackHive System Admin',
-            email: 'admin@hackhive.com',
-            role: 'admin'
-          }
-        });
-      } else {
-        return res.status(401).json({
-          success: false,
-          message: 'Invalid credentials. Password does not match.'
+          adminToken,
+          admin: adminProfile,
         });
       }
+
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid credentials. Password does not match.',
+      });
     }
 
     // 2. Validate against any database accounts with explicit role === 'admin'
     const dbAdmin = await User.findOne({
-      $or: [
-        { email: identifier },
-        { name: identifier }
-      ],
-      role: 'admin'
+      $or: [{ email: identifier }, { name: identifier }],
+      role: 'admin',
     });
 
     if (dbAdmin) {
-      if (dbAdmin.password === password) {
+      if (verifyPassword(password, dbAdmin.password)) {
+        if (!isHashedPassword(dbAdmin.password)) {
+          dbAdmin.password = hashPassword(password);
+          await dbAdmin.save();
+        }
+        const adminProfile = {
+          username: dbAdmin.name,
+          name: dbAdmin.name,
+          email: dbAdmin.email,
+          role: 'admin' as const,
+        };
+        const adminToken = signAdminToken(adminProfile);
         return res.json({
           success: true,
           message: 'Admin authentication successful',
-          adminToken: 'admin_session_token_hackhive_2026',
-          admin: {
-            username: dbAdmin.name,
-            name: dbAdmin.name,
-            email: dbAdmin.email,
-            role: 'admin'
-          }
-        });
-      } else {
-        return res.status(401).json({
-          success: false,
-          message: 'Invalid credentials. Password does not match.'
+          adminToken,
+          admin: adminProfile,
         });
       }
+
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid credentials. Password does not match.',
+      });
     }
 
     return res.status(401).json({
       success: false,
-      message: 'Invalid credentials. Administrator account not found.'
+      message: 'Invalid credentials. Administrator account not found.',
     });
   } catch (error: any) {
     res.status(500).json({ success: false, message: error.message || 'Admin login failed' });

@@ -3,6 +3,7 @@ import { Hackathon } from './models/Hackathon.js';
 import { User } from './models/User.js';
 import { Announcement } from './models/Announcement.js';
 import { initialHackathons, initialUsers, initialAnnouncements } from './seedData.js';
+import { hashPassword } from './utils/crypto.js';
 
 let isSeeding = false;
 
@@ -75,7 +76,11 @@ export async function seedDatabaseIfNeeded() {
     if (usersBefore === 0) {
       console.log(`[MongoDB Atlas Seed] Seeding ${initialUsers.length} initial User profiles...`);
       try {
-        const insertedUsers = await User.insertMany(initialUsers, { ordered: false });
+        const usersToInsert = initialUsers.map((u) => ({
+          ...u,
+          password: hashPassword(u.password),
+        }));
+        const insertedUsers = await User.insertMany(usersToInsert, { ordered: false });
         console.log(`[MongoDB Atlas Seed] Users insert SUCCESS: inserted ${insertedUsers.length} records.`);
       } catch (err: any) {
         console.error('[MongoDB Atlas Seed] Users insert FAILED:', err?.message || err);

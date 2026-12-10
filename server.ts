@@ -8,13 +8,12 @@ import { connectDB } from "./server/db.js";
 
 import hackathonRoutes from "./server/routes/hackathonRoutes.js";
 import userRoutes from "./server/routes/userRoutes.js";
-
 import announcementRoutes from "./server/routes/announcementRoutes.js";
 import adminRoutes from "./server/routes/adminRoutes.js";
 
 import mongoose from "mongoose";
 
-// Use public DNS servers so MongoDB Atlas SRV lookup works
+// Use public DNS servers so MongoDB Atlas SRV lookup works in restricted DNS environments
 setServers(["8.8.8.8", "1.1.1.1"]);
 
 dotenv.config();
@@ -41,15 +40,24 @@ async function startServer() {
     console.error("====================================================");
   }
 
-  // Express JSON & CORS
-  app.use(cors());
+  // CORS configuration (supports comma-separated CORS_ORIGIN list in production)
+  const rawCorsOrigins = (process.env.CORS_ORIGIN || "")
+    .split(",")
+    .map((o) => o.trim())
+    .filter(Boolean);
+
+  app.use(
+    cors({
+      origin: rawCorsOrigins.length > 0 ? rawCorsOrigins : true,
+      credentials: true,
+    })
+  );
   app.use(express.json());
 
   // REST API Routes
   app.use("/api/hackathons", hackathonRoutes);
   app.use("/api/users", userRoutes);
   app.use("/api/auth", userRoutes);
-  
   app.use("/api/announcements", announcementRoutes);
   app.use("/api/admin", adminRoutes);
 
@@ -59,7 +67,7 @@ async function startServer() {
 
     res.json({
       status: "ok",
-      project: "HackHive ",
+      project: "HackHive",
       mongodb: {
         connected: isConnected,
         state: isConnected ? "connected" : "disconnected",
@@ -71,8 +79,19 @@ async function startServer() {
     });
   });
 
-  // Vite development server / production static files
-  if (process.env.NODE_ENV !== "production") {
+  // Explicit 404 for unknown API paths so SPA fallback never masks missing endpoints
+  app.use("/api/*", (req, res) => {
+    res.status(404).json({
+      success: false,
+      message: `API endpoint not found: ${req.method} ${req.originalUrl}`,
+    });
+  });
+
+  const isProduction =
+    process.env.NODE_ENV === "production" ||
+    path.basename(process.argv[1] || "").endsWith("server.cjs");
+
+  if (!isProduction) {
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
@@ -91,10 +110,9 @@ async function startServer() {
     });
   }
 
-  // Start server
   app.listen(PORT, "0.0.0.0", () => {
     console.log(
-      `HackHive Express Backend running on http://localhost:${PORT}`
+      `HackHive Express Backend running on http://localhost:${PORT} (${isProduction ? "production" : "development"})`
     );
   });
 }

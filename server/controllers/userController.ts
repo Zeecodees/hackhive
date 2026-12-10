@@ -1,5 +1,11 @@
 import { Request, Response } from 'express';
 import { User } from '../models/User.js';
+import {
+  hashPassword,
+  isHashedPassword,
+  sanitizeUser,
+  verifyPassword,
+} from '../utils/crypto.js';
 
 // Login Student User (Strictly for students; never auto-creates users, rejects admin credentials)
 export const loginUser = async (req: Request, res: Response) => {
@@ -16,10 +22,12 @@ export const loginUser = async (req: Request, res: Response) => {
     const normalizedEmail = email.trim().toLowerCase();
 
     // 1. Do not authenticate admin emails through the student login endpoint
+    const envAdminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
     if (
       normalizedEmail === 'admin' ||
       normalizedEmail === 'admin@hackhive.edu' ||
-      normalizedEmail === 'admin@hackhive.com'
+      normalizedEmail === 'admin@hackhive.com' ||
+      (envAdminEmail && normalizedEmail === envAdminEmail)
     ) {
       return res.status(401).json({
         success: false,
@@ -56,19 +64,24 @@ export const loginUser = async (req: Request, res: Response) => {
       });
     }
 
-    // 6. Validate password
-    if (user.password !== password) {
+    // 6. Validate password (supports scrypt hash and upgrades legacy plaintext records)
+    if (!verifyPassword(password, user.password)) {
       return res.status(401).json({
         success: false,
         message: 'Invalid credentials. Password does not match.',
       });
     }
 
-    // 7. Successful student login
+    if (!isHashedPassword(user.password)) {
+      user.password = hashPassword(password);
+      await user.save();
+    }
+
+    // 7. Successful student login (never return password hash)
     return res.json({
       success: true,
       message: 'Student login successful',
-      user,
+      user: sanitizeUser(user),
     });
   } catch (error: any) {
     return res.status(500).json({
@@ -91,13 +104,15 @@ export const signupUser = async (req: Request, res: Response) => {
     }
 
     const normalizedEmail = email.trim().toLowerCase();
+    const envAdminEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
 
     // Prevent reserving or creating accounts with administrator email patterns
     if (
       normalizedEmail === 'admin' ||
       normalizedEmail === 'admin@hackhive.edu' ||
       normalizedEmail === 'admin@hackhive.com' ||
-      normalizedEmail.startsWith('admin@')
+      normalizedEmail.startsWith('admin@') ||
+      (envAdminEmail && normalizedEmail === envAdminEmail)
     ) {
       return res.status(400).json({
         success: false,
@@ -116,11 +131,11 @@ export const signupUser = async (req: Request, res: Response) => {
       });
     }
 
-    // Strictly enforce role: 'student'
+    // Strictly enforce role: 'student' and hash password with scrypt
     const newUser = new User({
       name: name.trim(),
       email: normalizedEmail,
-      password,
+      password: hashPassword(password),
       role: 'student',
       skills: ['JavaScript', 'HTML/CSS', 'ReactJS', 'Node.js', 'MongoDB'],
     });
@@ -130,7 +145,7 @@ export const signupUser = async (req: Request, res: Response) => {
     return res.status(201).json({
       success: true,
       message: 'Student account created successfully',
-      user: savedUser,
+      user: sanitizeUser(savedUser),
     });
   } catch (error: any) {
     return res.status(500).json({
@@ -222,7 +237,7 @@ export const updateUserProfile = async (req: Request, res: Response) => {
     return res.json({
       success: true,
       message: 'Profile updated successfully',
-      data: updatedUser,
+      data: sanitizeUser(updatedUser),
     });
   } catch (error: any) {
     return res.status(500).json({
@@ -253,7 +268,7 @@ export const toggleBlockUser = async (req: Request, res: Response) => {
       message: `User ${
         updatedUser.isBlocked ? 'blocked' : 'unblocked'
       } successfully`,
-      data: updatedUser,
+      data: sanitizeUser(updatedUser),
     });
   } catch (error: any) {
     return res.status(500).json({
@@ -301,6 +316,7 @@ export const createAdmin = async (req: Request, res: Response) => {
     }
 
     const normalizedEmail = email.trim().toLowerCase();
+    const hashedPassword = hashPassword(password);
 
     const existing = await User.findOne({
       email: normalizedEmail,
@@ -309,21 +325,21 @@ export const createAdmin = async (req: Request, res: Response) => {
     if (existing) {
       existing.role = 'admin';
       existing.name = name;
-      existing.password = password;
+      existing.password = hashedPassword;
 
       await existing.save();
 
       return res.json({
         success: true,
         message: 'Existing account upgraded to admin',
-        user: existing,
+        user: sanitizeUser(existing),
       });
     }
 
     const admin = new User({
       name,
       email: normalizedEmail,
-      password,
+      password: hashedPassword,
       role: 'admin',
       bio: 'HackHive Administrator',
       skills: ['Administration', 'Hackathons', 'Management'],
@@ -334,7 +350,7 @@ export const createAdmin = async (req: Request, res: Response) => {
     return res.status(201).json({
       success: true,
       message: 'Admin account created successfully',
-      user: savedAdmin,
+      user: sanitizeUser(savedAdmin),
     });
   } catch (error: any) {
     return res.status(500).json({

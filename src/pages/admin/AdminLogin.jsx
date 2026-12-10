@@ -64,7 +64,7 @@ export default function AdminLogin() {
             </p>
           </div>
 
-          {/* Configured Credentials Info Notice */}
+          {/* Environment-based Admin Notice */}
           <div style={{
             background: 'rgba(139, 92, 246, 0.08)',
             border: '1px solid rgba(139, 92, 246, 0.25)',
@@ -79,11 +79,7 @@ export default function AdminLogin() {
           }}>
             <Info size={15} style={{ color: 'var(--accent-cyan)', flexShrink: 0, marginTop: '2px' }} />
             <div>
-              <strong style={{ color: 'var(--text-light)' }}>Configured Admin Credentials:</strong>
-              <div style={{ fontFamily: 'monospace', color: 'var(--accent-cyan)', marginTop: '0.15rem' }}>
-                Username: admin or admin@hackhive.edu<br />
-                Password: admin123
-              </div>
+              Sign in with the administrator email and password configured in your server environment or database.
             </div>
           </div>
 

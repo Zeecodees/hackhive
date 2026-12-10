@@ -9,11 +9,12 @@ axios.interceptors.request.use((config) => {
   if (savedAdmin) {
     try {
       const parsed = JSON.parse(savedAdmin);
-      const token = parsed?.token || 'admin_session_token_hackhive_2026';
-      config.headers['x-admin-token'] = token;
-      config.headers['x-admin-role'] = 'admin';
-      config.headers['Authorization'] = `Bearer ${token}`;
-    } catch (e) {
+      if (parsed?.token) {
+        config.headers['x-admin-token'] = parsed.token;
+        config.headers['x-admin-role'] = 'admin';
+        config.headers['Authorization'] = `Bearer ${parsed.token}`;
+      }
+    } catch {
       // ignore JSON parse error
     }
   }
@@ -23,7 +24,11 @@ axios.interceptors.request.use((config) => {
 export function AdminAuthProvider({ children }) {
   const [admin, setAdmin] = useState(() => {
     const saved = localStorage.getItem('hackhive_admin');
-    return saved ? JSON.parse(saved) : null;
+    try {
+      return saved ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
@@ -45,17 +50,17 @@ export function AdminAuthProvider({ children }) {
         username: identifier,
         password
       });
-      if (res.data.success) {
+      if (res.data.success && res.data.adminToken) {
         const adminData = {
           ...(res.data.admin || { username: 'admin', name: 'HackHive Admin', role: 'admin' }),
-          token: res.data.adminToken || 'admin_session_token_hackhive_2026'
+          token: res.data.adminToken
         };
         setAdmin(adminData);
         return { success: true, admin: adminData };
-      } else {
-        setError(res.data.message || 'Invalid credentials');
-        return { success: false, message: res.data.message || 'Invalid credentials' };
       }
+      const message = res.data.message || 'Invalid credentials';
+      setError(message);
+      return { success: false, message };
     } catch (err) {
       const msg = err.response?.data?.message || 'Invalid credentials';
       setError(msg);
