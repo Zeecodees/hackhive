@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HackHive - Hackathon & Developer Hub</title>
+    <script>
+      (function() {
+        try {
+          let _fetch = window.fetch;
+          const target = window;
+          const desc = Object.getOwnPropertyDescriptor(target, 'fetch') || Object.getOwnPropertyDescriptor(Object.getPrototypeOf(target), 'fetch');
+          
+          if (!desc || !desc.set) {
+            Object.defineProperty(target, 'fetch', {
+              get() {
+                return _fetch;
+              },
+              set(v) {
+                _fetch = v;
+              },
+              configurable: true,
+              enumerable: true
+            });
+          }
+        } catch (e) {
+          console.warn('Fetch proxy initialization:', e);
+        }
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

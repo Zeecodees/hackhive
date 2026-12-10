@@ -1,0 +1,6 @@
+{
+  "name": "HackHive",
+  "description": "Discover. Build. Win. Hackathon & Developer Hub for Students",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
